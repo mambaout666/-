@@ -23,20 +23,20 @@
     @media(prefers-reduced-motion:reduce){.mj *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
     @media(max-width:370px){.mj-body{padding:20px 17px}.mj-head{padding:18px 17px 0}.mj-foot{padding:12px 17px}.mj-feature{padding:20px 16px}.mj-feature h2{font-size:21px}.mj-art{right:-35px}.mj-switch button{font-size:10px}}
   `;
-  function create(root, {gameId = 19567, popup = false, onChange = () => {}} = {}) {
+  function create(root, {gameId = 19567, popup = false, windowRange, onChange = () => {}} = {}) {
     const core = globalThis.ZZZCollectorCore;
     root.innerHTML = `<style>${styles}</style><section class="mj" aria-label="模组周刊采集器">
       <header class="mj-head"><div class="mj-brand"><span class="mj-monogram">${icons.spark}</span><div><strong>MOD JOURNAL</strong><small>A WEEKLY DISCOVERY</small></div></div>${popup ? '<span class="mj-edition">VOL. 02</span>' : '<button class="mj-close" id="close" aria-label="关闭采集面板">×</button>'}</header>
       <div class="mj-body"><div class="mj-intro"><div><h1>每周，发现新模样。</h1><p>四个世界，一份属于你的模组周刊。</p></div><span>WEEKLY / 10</span></div>
       <div class="mj-label"><span>选择你的世界</span><span>01 — 04</span></div>
       <div class="mj-switch" role="radiogroup" aria-label="选择游戏"><span class="mj-indicator" aria-hidden="true"></span>${globalThis.ModGames.map(g => `<button type="button" role="radio" data-game="${g.id}" aria-checked="false" tabindex="-1">${g.short_name}</button>`).join('')}</div>
-      <div class="mj-feature"><div class="mj-feature-copy"><div class="mj-kicker">THIS WEEK'S NEW MODS</div><h2 id="game-name"></h2><p id="game-note"></p><div class="mj-english" id="game-english"></div></div><div class="mj-art" aria-hidden="true"><i class="mj-ring"></i><i class="mj-ring"></i><i class="mj-ring"></i><i class="mj-orbit-dot"></i><b id="game-mark"></b>${icons.spark}</div></div>
-      <div class="mj-window"><div><small>本周新作 · 累计点赞前十</small><strong id="week-range"></strong></div><span>北京时间</span></div>
-      <button class="mj-primary" id="${popup ? 'open' : 'start'}"><span>${icons.spark}${popup ? '打开采集面板' : '采集本周新作'}</span>${icons.arrow}</button>
+      <div class="mj-feature"><div class="mj-feature-copy"><div class="mj-kicker">NEW MODS / LAST 7 DAYS</div><h2 id="game-name"></h2><p id="game-note"></p><div class="mj-english" id="game-english"></div></div><div class="mj-art" aria-hidden="true"><i class="mj-ring"></i><i class="mj-ring"></i><i class="mj-ring"></i><i class="mj-orbit-dot"></i><b id="game-mark"></b>${icons.spark}</div></div>
+      <div class="mj-window"><div><small>近 7 天新作 · 累计点赞前十</small><strong id="week-range"></strong></div><span>北京时间</span></div>
+      <button class="mj-primary" id="${popup ? 'open' : 'start'}"><span>${icons.spark}${popup ? '打开采集面板' : '采集近 7 天新作'}</span>${icons.arrow}</button>
       ${popup ? '' : '<div class="mj-secondary"><button id="trial">试抓 20 条</button><button id="resume">继续上次</button></div><button class="mj-stop" id="stop" hidden disabled>停止采集 · 保存进度</button>'}
       <p class="mj-session"><span class="mj-dot"></span>使用当前登录会话 · 不读取或导出 Cookie</p>
       <a class="mj-source" id="game-source" target="_blank" rel="noopener noreferrer">前往游戏主页 ${icons.external}</a>
-      <div class="mj-status" role="status" aria-live="polite" aria-atomic="true"><div class="mj-state-line"><span class="mj-dot"></span><span id="phase">准备好，开始新的发现</span><span class="mj-loader" id="loader" hidden aria-hidden="true"><i></i><i></i><i></i></span></div><div class="mj-metrics" id="metrics" hidden><div><strong id="found">0</strong><small id="found-label">本周新作</small></div><div><strong id="pages">0</strong><small>已读列表页</small></div><div><strong id="checked">0</strong><small>已统计</small></div></div><pre class="mj-log" id="status">${popup ? '在已登录的 GameBanana 标签页打开面板，即可开始采集。' : '选择游戏后开始；每款游戏的进度单独保存。'}</pre></div>
+      <div class="mj-status" role="status" aria-live="polite" aria-atomic="true"><div class="mj-state-line"><span class="mj-dot"></span><span id="phase">准备好，开始新的发现</span><span class="mj-loader" id="loader" hidden aria-hidden="true"><i></i><i></i><i></i></span></div><div class="mj-metrics" id="metrics" hidden><div><strong id="found">0</strong><small id="found-label">新作</small></div><div><strong id="pages">0</strong><small>已读列表页</small></div><div><strong id="checked">0</strong><small>已统计</small></div></div><pre class="mj-log" id="status">${popup ? '在已登录的 GameBanana 标签页打开面板，即可开始采集。' : '选择游戏后开始；每款游戏的进度单独保存。'}</pre></div>
       <div class="mj-downloads" id="downloads" hidden aria-label="导出采集结果"></div></div>
       <footer class="mj-foot"><span>CURATED FROM GAMEBANANA</span><span>v2.0 · 新作榜</span></footer></section>`;
     const $ = id => root.querySelector(`#${id}`);
@@ -54,13 +54,15 @@
         button.setAttribute('aria-checked', String(active)); button.tabIndex = active ? 0 : -1;
       });
       $('game-name').textContent = selected.name;
-      $('game-note').textContent = `去${selected.city}，寻找本周的新灵感。`;
+      $('game-note').textContent = `去${selected.city}，寻找新模组。`;
       $('game-english').textContent = selected.english;
       $('game-mark').textContent = selected.mark;
       $('game-source').href = `https://gamebanana.com/mods/games/${selected.id}`;
-      const window = core.weekWindow();
-      $('week-range').textContent = `${core.iso(window.start).slice(5,10).replace('-',' / ')} — ${core.iso(window.end).slice(5,10).replace('-',' / ')}`;
       if (notify) onChange(selected);
+    }
+    function setWindow({start, end}) {
+      const format = stamp => core.iso(stamp).slice(5, 16).replace('T', ' ');
+      $('week-range').textContent = `${format(start)} — ${format(end)}`;
     }
     choices.forEach(button => {
       button.onclick = () => select(Number(button.dataset.game));
@@ -74,7 +76,8 @@
       };
     });
     select(gameId, false);
-    return {$, select, get game() {return selected;},
+    setWindow(windowRange ?? core.weekWindow());
+    return {$, select, setWindow, get game() {return selected;},
       message(text, phase, error = false) {
         $('status').textContent = text; if (phase) $('phase').textContent = phase;
         panel.dataset.error = String(error);
@@ -86,7 +89,7 @@
       },
       progress(state, phase, text) {
         $('metrics').hidden = false; $('found').textContent = state.mods.length;
-        $('found-label').textContent = state.scope === 'new_week' ? '本周新作' : '样本模组';
+        $('found-label').textContent = state.scope === 'new_week' ? '新作' : '样本模组';
         $('pages').textContent = Math.max(0, state.nextPage - 1);
         $('checked').textContent = Object.keys(state.counts).length;
         if (phase || text) this.message(text || '', phase);

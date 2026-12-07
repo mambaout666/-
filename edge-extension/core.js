@@ -17,10 +17,8 @@
   }
   const HOUR = 3600000;
   function weekWindow(now = Date.now()) {
-    const local = new Date(now + 8 * HOUR);
-    const monday = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
-    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
-    return {start: Math.floor((monday.getTime() - 8 * HOUR) / 1000), end: Math.floor(now / 1000)};
+    const end = Math.floor(now / 1000);
+    return {start: end - 7 * 24 * 60 * 60, end};
   }
   function iso(stamp) {
     return new Date(stamp * 1000 + 8 * HOUR).toISOString().slice(0, 19) + '+08:00';

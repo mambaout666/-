@@ -63,20 +63,20 @@
     $('edition-label').textContent = date ? `EDITION ${date.replaceAll('-','.')}` : 'DATA EDITION'; $('hero-date').textContent = date.replaceAll('-',' / ');
     const author = String(config.author || '偷瓜ing');
     $('footer-date').textContent = `${date ? date + ' / ' : ''}网站作者：${author}`;
-    $('window-label').textContent = `${String(report.window_start_inclusive || '').slice(0,10)} — ${String(report.window_end_exclusive || '').slice(0,16).replace('T',' ')} · 北京时间`;
+    $('window-label').textContent = `${String(report.window_start_inclusive || '').slice(0,16).replace('T',' ')} — ${String(report.window_end_exclusive || '').slice(0,16).replace('T',' ')} · 北京时间`;
     $('status-badge').textContent = report.status === 'complete' ? '本期统计已完成' : report.selection?.mode === 'latest_sample' ? '最新样本试抓 · 非全站周榜' : '部分采集 · 非全站前十'; $('status-badge').classList.toggle('partial',report.status !== 'complete');
     $('coverage-label').textContent = `已检查 ${full(report.checked)} / ${full(report.site_total)} 个 Mod`;
     if (fast) {
-      $('status-badge').textContent = report.status === 'complete' ? '本周新作榜 · 不含老 Mod' : '本周新作 · 尚未完整';
-      $('coverage-label').textContent = `已统计 ${full(report.checked)} 个本周新作 · 列表 ${full(report.index_pages_read)} 页`;
+      $('status-badge').textContent = report.status === 'complete' ? '新作榜 · 统计完成' : '新作榜 · 尚未完整';
+      $('coverage-label').textContent = `已统计 ${full(report.checked)} 个新作 · 列表 ${full(report.index_pages_read)} 页`;
       $('window-label').textContent = '新作发布时间：' + $('window-label').textContent;
     }
-    $('sort').querySelector('[value="weekly"]').textContent = fast ? '新作获赞' : '本周获赞';
+    $('sort').querySelector('[value="weekly"]').textContent = fast ? '新作获赞' : '区间获赞';
     $('entry-count').textContent = String(report.results.length).padStart(2,'0');
     $('data-notes').textContent = report.status === 'complete' ? '本期排行覆盖本次采集会话可见且成功完成统计的内容' : '本页只展示当前已采集的部分内容，卡片排序不代表全站前十';
-    if (report.selection?.mode === 'latest_sample') $('data-notes').textContent = `本次先取最新发布的 ${report.selection.limit} 个 Mod，再按本周获赞选出本页结果；不是随机抽样，也不是全站周榜`;
-    if (fast) $('data-notes').textContent = `只收录上述时间范围内发布的新 Mod，老 Mod 的更新不计入；按读取列表时的累计点赞选出前十${report.status === 'complete' ? '，已扫描到本周边界或列表末尾' : '，扫描尚未完整，当前排名可能变化'}`;
-    $('metric-notes').textContent = fast ? '新作获赞取自列表采集时刻；浏览量和累计点赞取自稍后的详情采集，数值可能不同，实时接口不是冻结快照' : '浏览量与累计点赞取自详情采集时刻；本周获赞按北京时间周一至统计截止时刻计算，实时接口不是冻结快照';
+    if (report.selection?.mode === 'latest_sample') $('data-notes').textContent = `本次先取最新发布的 ${report.selection.limit} 个 Mod，再按区间获赞选出本页结果`;
+    if (fast) $('data-notes').textContent = `只收录上述时间范围内发布的新 Mod，老 Mod 的更新不计入；按读取列表时的累计点赞选出前十${report.status === 'complete' ? '，已扫描到区间起点或列表末尾' : '，扫描尚未完整，当前排名可能变化'}`;
+    $('metric-notes').textContent = fast ? '新作获赞取自列表采集时刻；浏览量和累计点赞取自稍后的详情采集，数值可能不同，实时接口不是冻结快照' : '浏览量与累计点赞取自详情采集时刻；区间获赞按上方显示的起止时间统计，实时接口不是冻结快照';
     $('data-notes').textContent += ' 页面排序只重排本期已收录内容，不会重新抓取网站';
     renderCards();
   }
@@ -88,7 +88,7 @@
     $('mod-grid').innerHTML = rows.map(r => {
       const picture = !canShowImages(r) ? '<div class="restricted"><strong>◌</strong><span>分级预览已折叠 · 可在「编辑这一期」中显示</span></div>' : r.images[0] ? `<img src="${esc(r.images[0].url)}" alt="${esc(r.name)}" loading="lazy">` : '<div class="missing-media"><strong>N / E</strong><span>作者暂未提供图片</span></div>';
       const file = r.files[0];
-      return `<article class="mod-card"><button class="card-media" data-detail="${r.id}" aria-label="预览 ${esc(r.name)}">${picture}<span class="rank-badge">${String(r.rank).padStart(2,'0')}</span><span class="media-badge">${`▧ ${String(r.images.length).padStart(2,'0')} IMAGES`}</span><span class="media-arrow">↗</span></button><div class="card-category"><span>${esc(r.category)}</span><span>BY ${esc(r.author)}</span></div><h3 class="card-title"><button data-detail="${r.id}">${esc(r.name)}</button></h3><div class="card-stats"><span title="浏览量 ${full(r.view_count)}">${eye}${fmt(r.view_count)}</span><span title="累计点赞 ${full(r.total_likes_at_scan)}">${heart}${fmt(r.total_likes_at_scan)}</span><span class="weekly" title="${report.selection?.mode === 'new_week' ? '列表采集时的新作累计点赞' : '本周获赞'}">${report.selection?.mode === 'new_week' ? '新作 ' : '本周 +'}${fmt(r.weekly_likes)}</span></div><div class="card-actions">${file ? `<a class="download-link" href="${esc(file.url)}" target="_blank" rel="noopener noreferrer" download><span>下载模组 <small>${esc(file.version || '')}</small></span><span>↓</span></a>` : `<a class="download-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><span>前往原页获取</span><span>↗</span></a>`}<button class="more-button" data-detail="${r.id}">${r.files.length > 1 ? `${r.files.length} 个文件` : '查看详情'}</button></div></article>`;
+      return `<article class="mod-card"><button class="card-media" data-detail="${r.id}" aria-label="预览 ${esc(r.name)}">${picture}<span class="rank-badge">${String(r.rank).padStart(2,'0')}</span><span class="media-badge">${`▧ ${String(r.images.length).padStart(2,'0')} IMAGES`}</span><span class="media-arrow">↗</span></button><div class="card-category"><span>${esc(r.category)}</span><span>BY ${esc(r.author)}</span></div><h3 class="card-title"><button data-detail="${r.id}">${esc(r.name)}</button></h3><div class="card-stats"><span title="浏览量 ${full(r.view_count)}">${eye}${fmt(r.view_count)}</span><span title="累计点赞 ${full(r.total_likes_at_scan)}">${heart}${fmt(r.total_likes_at_scan)}</span><span class="weekly" title="${report.selection?.mode === 'new_week' ? '列表采集时的新作累计点赞' : '区间获赞'}">${report.selection?.mode === 'new_week' ? '新作 ' : '区间 +'}${fmt(r.weekly_likes)}</span></div><div class="card-actions">${file ? `<a class="download-link" href="${esc(file.url)}" target="_blank" rel="noopener noreferrer" download><span>下载模组 <small>${esc(file.version || '')}</small></span><span>↓</span></a>` : `<a class="download-link" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><span>前往原页获取</span><span>↗</span></a>`}<button class="more-button" data-detail="${r.id}">${r.files.length > 1 ? `${r.files.length} 个文件` : '查看详情'}</button></div></article>`;
     }).join('');
     $('empty').hidden = rows.length > 0; bindImages($('mod-grid'));
     document.querySelectorAll('[data-detail]').forEach(b => b.onclick = () => openDetail(Number(b.dataset.detail)));
@@ -98,7 +98,7 @@
   function openDetail(id) {
     activeMod = report.results.find(r => r.id === id); if (!activeMod) return;
     gallery = canShowImages(activeMod) ? activeMod.images.map(i=>({...i,type:'image'})) : []; galleryIndex=0;
-    $('detail-content').innerHTML = `<div class="detail-stage" id="detail-stage"></div><div class="gallery-nav"><button id="prev-media" aria-label="上一张">←</button><span id="media-number"></span><button id="next-media" aria-label="下一张">→</button></div><div class="detail-info"><p class="eyebrow dark">${esc(activeMod.category)} / BY ${esc(activeMod.author)}</p><h2>${esc(activeMod.name)}</h2><div class="detail-stats"><span>浏览 ${full(activeMod.view_count)}</span><span>累计点赞 ${full(activeMod.total_likes_at_scan)}</span><span>${report.selection?.mode === 'new_week' ? '新作获赞' : '本周获赞'} ${full(activeMod.weekly_likes)}</span></div><p class="detail-description">${esc(activeMod.description.slice(0,900))}</p><div class="file-list">${activeMod.files.map(f=>`<a class="file-item" href="${esc(f.url)}" download target="_blank" rel="noopener noreferrer"><span>${esc(f.name)}<small>${f.size ? (Number(f.size)/1048576).toFixed(1)+' MB' : '文件大小未提供'} ${esc(f.version || '')}</small></span><span>直接下载 ↓</span></a>`).join('')}</div><a class="source-link" href="${esc(activeMod.url)}" target="_blank" rel="noopener noreferrer">查看作者原页面 ↗</a></div>`;
+    $('detail-content').innerHTML = `<div class="detail-stage" id="detail-stage"></div><div class="gallery-nav"><button id="prev-media" aria-label="上一张">←</button><span id="media-number"></span><button id="next-media" aria-label="下一张">→</button></div><div class="detail-info"><p class="eyebrow dark">${esc(activeMod.category)} / BY ${esc(activeMod.author)}</p><h2>${esc(activeMod.name)}</h2><div class="detail-stats"><span>浏览 ${full(activeMod.view_count)}</span><span>累计点赞 ${full(activeMod.total_likes_at_scan)}</span><span>${report.selection?.mode === 'new_week' ? '新作获赞' : '区间获赞'} ${full(activeMod.weekly_likes)}</span></div><p class="detail-description">${esc(activeMod.description.slice(0,900))}</p><div class="file-list">${activeMod.files.map(f=>`<a class="file-item" href="${esc(f.url)}" download target="_blank" rel="noopener noreferrer"><span>${esc(f.name)}<small>${f.size ? (Number(f.size)/1048576).toFixed(1)+' MB' : '文件大小未提供'} ${esc(f.version || '')}</small></span><span>直接下载 ↓</span></a>`).join('')}</div><a class="source-link" href="${esc(activeMod.url)}" target="_blank" rel="noopener noreferrer">查看作者原页面 ↗</a></div>`;
     $('prev-media').onclick=()=>{galleryIndex=(galleryIndex-1+gallery.length)%gallery.length;renderMedia()};
     $('next-media').onclick=()=>{galleryIndex=(galleryIndex+1)%gallery.length;renderMedia()};
     renderMedia(); $('detail-dialog').showModal();

@@ -89,12 +89,16 @@ class MultiGameTests(unittest.TestCase):
                 checkpoint = Path(temp) / 'data' / ('' if game['key'] == 'zzz' else game['key']) / 'checkpoint.json'
                 state = json.loads(checkpoint.read_text(encoding='utf-8'))
                 self.assertEqual(state['game_id'], game['id'])
+                self.assertEqual(state['end'] - state['start'], 7 * 24 * 60 * 60)
                 args.resume = True
                 self.assertEqual(crawler.run(args), 0)
                 if game['key'] == 'zzz':
                     del state['game_id']
+                    state['start'] = state['end'] - 2 * 24 * 60 * 60
                     checkpoint.write_text(json.dumps(state), encoding='utf-8')
                     self.assertEqual(crawler.run(args), 0)
+                    resumed = json.loads(checkpoint.read_text(encoding='utf-8'))
+                    self.assertEqual((resumed['start'], resumed['end']), (state['start'], state['end']))
             self.assertEqual(len(list((Path(temp) / 'results').iterdir())), 4)
 
     def test_cli_can_start_a_non_default_game_in_a_fresh_checkout(self):

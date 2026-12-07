@@ -16,20 +16,22 @@ class Element {
   attachShadow() {return {};}
   remove() {}
 }
+const OPENED_AT = Date.parse('2026-12-07T16:25:30+08:00');
+
 function harness({storage=new Map(), request}={}) {
   const elements = new Map();
   const $ = id => {if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
   const calls=[], messages=[];
-  let selected=games[0], onChange;
-  const ui = {$, get game(){return selected;}, select(id){selected=core.game(id);onChange(selected);},
+  let selected=games[0], onChange, now=OPENED_AT;
+  const ui = {$, setWindow(range){this.windowRange=range;}, get game(){return selected;}, select(id){selected=core.game(id);onChange(selected);},
     message(text,phase,error){messages.push({text,phase,error});},
     busy(value){for(const id of ['start','resume','trial','close'])$(id).disabled=value;},
     reset(){ $('downloads').replaceChildren();$('downloads').hidden=true;}, progress(state,phase,text){messages.push({text,phase});}
   };
   const context = vm.createContext({
-    ZZZCollectorCore:core, ModGames:games, ZZZShowcase:globalThis.ZZZShowcase,
+    ZZZCollectorCore:{...core, weekWindow:()=>core.weekWindow(now)}, ModGames:games, ZZZShowcase:globalThis.ZZZShowcase,
     ZZZMedia:{normalize:detail=>({media_schema:2,author:'Test author',images:[],files:[],view_count:10,total_likes_at_scan:detail._nLikeCount})},
-    ModPanel:{create(root,options){onChange=options.onChange;selected=core.game(options.gameId);return ui;}},
+    ModPanel:{create(root,options){onChange=options.onChange;selected=core.game(options.gameId);ui.setWindow(options.windowRange);return ui;}},
     document:{getElementById:()=>null, createElement:()=>new Element(), documentElement:new Element()},
     localStorage:{getItem:key=>storage.get(key)||null, setItem:(key,value)=>storage.set(key,String(value))},
     location:{origin:'https://gamebanana.com'}, navigator:{locks:{request:async(key,options,fn)=>fn({name:key})}},
@@ -38,14 +40,15 @@ function harness({storage=new Map(), request}={}) {
     async fetch(url){calls.push(new URL(url));return request(new URL(url));},
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../edge-extension/collector.js'),'utf8'),context);
-  return {ui,calls,messages,storage,context};
+  return {ui,calls,messages,storage,context,setNow(value){now=value;}};
 }
 function response(data){return {ok:true,json:async()=>data};}
 function fixture(url) {
-  const {start,end}=core.weekWindow();
+  const {start,end}=core.weekWindow(OPENED_AT);
   if(url.pathname.endsWith('/Mod/Index')) {
     const gameId=Number(url.searchParams.get('_aFilters[Generic_Game]'));
-    const rows=Array.from({length:12},(_,i)=>({_idRow:gameId*100+i,_aGame:{_idRow:gameId},_tsDateAdded:end-i-1,_nLikeCount:i,_sName:`Mod ${i}`}));
+    const rows=Array.from({length:12},(_,i)=>({_idRow:gameId*100+i,_aGame:{_idRow:gameId},_tsDateAdded:i===11 ? start : end-i-1,_nLikeCount:i,_sName:`Mod ${i}`}));
+    rows.unshift({_idRow:gameId*100+21,_aGame:{_idRow:gameId},_tsDateAdded:end,_nLikeCount:999});
     rows.push({_idRow:gameId*100+20,_aGame:{_idRow:gameId},_tsDateAdded:start-1,_nLikeCount:999});
     return response({_aRecords:rows,_aMetadata:{_nRecordCount:100,_nPerpage:50}});
   }
@@ -74,6 +77,9 @@ test('four-game collect -> details -> HTML/JSON exports -> switch -> resume pres
     assert.equal(report.status,'complete');
     assert.equal(report.results.length,10);
     assert.equal(report.results[0].weekly_likes,11);
+    assert.equal(report.results[0].published_at,saved.start);
+    assert.equal(report.window_start_inclusive,'2026-11-30T16:25:30+08:00');
+    assert.equal(report.window_end_exclusive,'2026-12-07T16:25:30+08:00');
     assert.ok(report.results.every(row=>Math.floor(row.id/100)===game.id));
     const before=h.calls.length;
     await h.ui.$('resume').onclick();
@@ -82,6 +88,24 @@ test('four-game collect -> details -> HTML/JSON exports -> switch -> resume pres
   }
   assert.equal([...h.storage.keys()].filter(key=>/^mod-journal-checkpoint-v2-\d+$/.test(key)).length,4);
 });
+test('waiting to start preserves the opening window, reopening refreshes it, and resume keeps the saved window', async()=>{
+  const h=harness({request:async()=>response({_aRecords:[],_aMetadata:{_nRecordCount:0,_nPerpage:50}})});
+  const later=Date.parse('2026-12-08T09:15:00+08:00');
+  const checkpoint=()=>JSON.parse(h.storage.get(core.checkpointKey(19567)));
+  h.setNow(later);
+  await h.ui.$('start').onclick();
+  const first=checkpoint();
+  assert.equal(first.end,OPENED_AT/1000);
+  assert.equal(first.start,h.ui.windowRange.start);
+
+  h.context.ModJournalSelectGame(19567);
+  assert.equal(h.ui.windowRange.end,later/1000);
+  await h.ui.$('resume').onclick();
+  assert.equal(checkpoint().end,first.end);
+  await h.ui.$('start').onclick();
+  assert.equal(checkpoint().end,later/1000);
+});
+
 test('collection locks switching, stopping saves progress, resuming completes details', async()=>{
   let release, entered;
   const started=new Promise(resolve=>entered=resolve);
