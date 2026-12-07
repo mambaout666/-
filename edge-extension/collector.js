@@ -6,6 +6,7 @@
   }
   if (location.origin !== 'https://gamebanana.com') return;
   const core = globalThis.ZZZCollectorCore;
+  let windowRange = core.weekWindow();
   let state, running = false, executing = false, stopped = false, nextRequest = 0;
   const urls = [];
   const host = document.createElement('div');
@@ -15,7 +16,7 @@
   let selected = globalThis.ModJournalRequestedGame;
   if (selected == null) { try { selected = Number(localStorage.getItem('mod-journal-selected-game')) || 19567; } catch { selected = 19567; } }
   try { selected = core.game(selected).id; } catch { selected = 19567; }
-  const ui = globalThis.ModPanel.create(shadow, {gameId:selected, onChange:selectGame});
+  const ui = globalThis.ModPanel.create(shadow, {gameId:selected, onChange:selectGame, windowRange});
   document.documentElement.appendChild(host);
   const $ = ui.$;
   function status(text) { ui.message(text); }
@@ -25,7 +26,7 @@
     urls.splice(0).forEach(URL.revokeObjectURL); ui.reset();
     try { localStorage.setItem('mod-journal-selected-game', game.id); } catch { /* Optional preference. */ }
     try { state = core.restoreCheckpoint(localStorage, game.id); progress(); downloads(); }
-    catch { ui.message(`${game.name} · 按北京时间周一至采集开始时刻筛选新作。\n试抓只用于检查连接；继续上次会保留原统计时间。`, '准备好，开始新的发现'); }
+    catch { ui.message(`${game.name} · 按打开采集面板前的 7 天筛选新作。\n试抓只用于检查连接；继续上次会保留原统计时间。`, '准备好，开始新的发现'); }
   }
   globalThis.ModJournalSelectGame = gameId => {
     const game = core.game(gameId);
@@ -33,6 +34,8 @@
       if (game.id !== ui.game.id) throw new Error('当前游戏正在采集，请停止后再切换游戏');
       return;
     }
+    windowRange = core.weekWindow();
+    ui.setWindow(windowRange);
     ui.select(game.id);
   };
   function save() {
@@ -43,8 +46,8 @@
     const allChecked = state.indexDone && Object.keys(state.counts).length === state.mods.length && !Object.keys(state.errors).length;
     const phase = running ? '采集中，请保留此标签页' : stopped ? '已停止 · 进度已保存' : allChecked ? (state.maxMods ? '试抓完成 · 样本排行' : core.report(state).status === 'complete' ? '采集完成' : '列表发生变化 · 当前为部分结果') : '尚未完成，可继续上次任务';
     const fast = state.scope === 'new_week';
-    const coverage = fast ? `已读列表 ${Math.max(0, state.nextPage - 1)} 页，发现本周新作 ${state.mods.length} 个` : `索引：${state.mods.length}/${state.siteTotal ?? '?'}`;
-    ui.progress(state, phase, `${core.stateGame(state).name} · ${fast ? '本周新作' : state.maxMods ? '最新 ' + state.maxMods + ' 条试抓（非完整周榜）' : '旧版全量周榜'}\n${fast ? '发布时间' : '区间'}：${core.iso(state.start)} 至 ${core.iso(state.end)}\n${coverage}，失败 ${Object.keys(state.errors).length} 条`);
+    const coverage = fast ? `已读列表 ${Math.max(0, state.nextPage - 1)} 页，发现新作 ${state.mods.length} 个` : `索引：${state.mods.length}/${state.siteTotal ?? '?'}`;
+    ui.progress(state, phase, `${core.stateGame(state).name} · ${fast ? '新作榜' : state.maxMods ? '最新 ' + state.maxMods + ' 条试抓（样本排行）' : '全量区间获赞榜'}\n${fast ? '发布时间' : '区间'}：${core.iso(state.start)} 至 ${core.iso(state.end)}\n${coverage}，失败 ${Object.keys(state.errors).length} 条`);
   }
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function get(endpoint, params, records = true) {
@@ -108,13 +111,13 @@
     if (!state) return;
     const report = core.report(state), complete = report.status === 'complete';
     const fast = state.scope === 'new_week';
-    const title = fast ? (complete ? '本周新作点赞前十（不含老 Mod）' : '本周新作部分结果（尚未完整）') : complete ? '当前会话可见范围的本周点赞前十' : '部分采集结果（不是全站前十）';
+    const title = fast ? (complete ? '新作累计点赞前十' : '新作部分结果（尚未完整）') : complete ? '当前会话可见范围的区间获赞前十' : '部分采集结果（不是全站前十）';
     const stem = fast ? (complete ? 'new_week_top10' : 'new_week_partial') : complete ? 'weekly_top10' : 'partial_ranking';
     if (!complete && !report.results.length) return;
     $('downloads').hidden = false;
     const fields = ['rank', 'name', 'weekly_likes', 'url', 'total_likes_at_scan'];
     const csv = '\uFEFF' + [fields, ...report.results.map(r => fields.map(key => r[key]))].map(row => row.map(core.csvCell).join(',')).join('\r\n');
-    const text = report.game.name + ' · ' + title + '\n' + report.window_start_inclusive + ' 至 ' + report.window_end_exclusive + (fast ? '\n以上是发布时间范围；按列表读取时的累计点赞排序' : '') + '\n\n' + report.results.map(r => `${r.rank}. ${r.name} | ${fast ? '新作获赞' : '本周'} ${r.weekly_likes} 赞\n${r.url}`).join('\n');
+    const text = report.game.name + ' · ' + title + '\n' + report.window_start_inclusive + ' 至 ' + report.window_end_exclusive + (fast ? '\n以上是发布时间范围；按列表读取时的累计点赞排序' : '') + '\n\n' + report.results.map(r => `${r.rank}. ${r.name} | ${fast ? '累计' : '区间内'} ${r.weekly_likes} 赞\n${r.url}`).join('\n');
     const html = globalThis.ZZZShowcase.render(report);
     for (const [extension, content, type] of [['html', html, 'text/html'], ['json', JSON.stringify(report, null, 2), 'application/json'], ['csv', csv, 'text/csv'], ['txt', text, 'text/plain']]) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], {type: type + ';charset=utf-8'})); urls.push(a.href);
@@ -132,7 +135,7 @@
       } else {
         const previous = localStorage.getItem(KEY);
         if (previous) localStorage.setItem(KEY + '-previous', previous);
-        state = {version: 1, game_id:ui.game.id, scope: mode === 'fast' ? 'new_week' : 'all_visible', ...core.weekWindow(), mods: [], counts: {}, errors: {}, nextPage: 1, indexDone: false, maxMods, limited: false};
+        state = {version: 1, game_id:ui.game.id, scope: mode === 'fast' ? 'new_week' : 'all_visible', ...windowRange, mods: [], counts: {}, errors: {}, nextPage: 1, indexDone: false, maxMods, limited: false};
         save();
       }
       running = true; stopped = false;

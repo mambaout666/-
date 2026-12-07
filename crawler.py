@@ -7,6 +7,7 @@ import csv
 from datetime import datetime, timedelta, timezone
 import json
 import logging
+from math import floor
 import os
 from pathlib import Path
 import socket
@@ -33,11 +34,8 @@ class CrawlError(RuntimeError):
 
 
 def week_window(now: datetime) -> tuple[int, int]:
-    local = now.astimezone(CHINA)
-    start = (local - timedelta(days=local.weekday())).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    return int(start.timestamp()), int(local.timestamp())
+    end = floor(now.timestamp())
+    return end - 7 * 24 * 60 * 60, end
 
 
 def iso(timestamp: int) -> str:
@@ -177,7 +175,7 @@ def total_likes(client, mod_id, value):
 
 
 def fetch_new_week(client, state, checkpoint):
-    """Read newest-first pages until Monday, using each new mod's list like count."""
+    """Read newest-first pages up to the window start, ranking new mods by total likes."""
     seen = set(state.get("new_week_seen", []))
     while not state.get("index_done"):
         page = state.get("next_index_page", 1)
@@ -223,7 +221,7 @@ def fetch_new_week(client, state, checkpoint):
 
 
 def count_weekly_likes(client, mod_id, start, end):
-    """Count surviving likes added in [Monday 00:00 CST, crawl start)."""
+    """Count surviving likes added in the half-open window [start, end)."""
     endpoint = f"Mod/{mod_id}/Likes"
     seen = set()
     count = 0
@@ -308,15 +306,16 @@ def export_report(state, output, top):
         writer = csv.DictWriter(file, fields)
         writer.writeheader()
         writer.writerows({key: csv_safe(row[key]) for key in fields} for row in report["results"])
-    title = "本周点赞排行" if report["status"] == "complete" else "部分采集结果（不是全站前十）"
+    title = "区间获赞排行" if report["status"] == "complete" else "部分采集结果（不是全站前十）"
     if new_week:
-        title = "本周新作点赞排行（不含老 Mod）" if report["status"] == "complete" else "本周新作部分结果（尚未完整）"
+        title = "新作累计点赞排行" if report["status"] == "complete" else "新作部分结果（尚未完整）"
     lines = [report["game"]["name"] + " · " + title, f"统计区间：{report['window_start_inclusive']} 至 {report['window_end_exclusive']}（不含结束时刻）",
              f"已检查 {report['checked']} / {report['site_total']} 个公开 Mod", ""]
     if new_week:
-        lines[2] = f"发现本周新作 {report['checked']} 个；以上为发布时间区间，按列表采集时的累计点赞排序"
+        lines[2] = f"发现新作 {report['checked']} 个；以上为发布时间区间，按列表采集时的累计点赞排序"
+    metric_label = "累计" if new_week else "区间内"
     for row in report["results"]:
-        lines.extend([f"{row['rank']}. {row['name']} | 本周 {row['weekly_likes']} 赞", row["url"]])
+        lines.extend([f"{row['rank']}. {row['name']} | {metric_label} {row['weekly_likes']} 赞", row["url"]])
     (output / f"{stem}.txt").write_text("\n".join(lines), encoding="utf-8")
     (output / f"{stem}.html").write_text(render_showcase(report), encoding="utf-8")
     return report, output / f"{stem}.html"
@@ -339,8 +338,9 @@ def run(args):
             raise CrawlError("Resume preserves the original --max-mods setting")
         LOG.info("Resuming fixed window %s to %s", iso(state["start"]), iso(state["end"]))
     else:
-        start, end = week_window(datetime.now(CHINA))
-        run_id = game["key"] + "_" + datetime.now(CHINA).strftime("%Y%m%d_%H%M%S_%f")
+        started_at = datetime.now(CHINA)
+        start, end = week_window(started_at)
+        run_id = game["key"] + "_" + started_at.strftime("%Y%m%d_%H%M%S_%f")
         state = {"version": 1, "start": start, "end": end, "run_id": run_id,
                  "game_id": game["id"],
                  "mods": [], "counts": {}, "errors": {}, "index_done": False,
@@ -384,10 +384,10 @@ def run(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="GameBanana 多游戏本周新作点赞榜（默认不含老 Mod）")
+    parser = argparse.ArgumentParser(description="GameBanana 多游戏近 7 天新作累计点赞榜")
     parser.add_argument("--game", choices=[game["key"] for game in GAMES], default="zzz", help="zzz=绝区零，genshin=原神，wuwa=鸣潮，hsr=星穹铁道")
     parser.add_argument("--resume", action="store_true", help="继续上次采集，保持原统计区间")
-    parser.add_argument("--scope", choices=["new-week", "all"], default="new-week", help="默认仅本周新发布作品；all 包含老 Mod，逐条查点赞历史，较慢")
+    parser.add_argument("--scope", choices=["new-week", "all"], default="new-week", help="默认仅近 7 天新发布作品；all 包含老 Mod，统计这 7 天内新增的点赞，较慢")
     parser.add_argument("--max-mods", type=int, default=0, help="仅用于试跑；0=全部，非零结果明确标为部分结果")
     parser.add_argument("--top", type=int, default=10)
     parser.add_argument("--workers", type=int, default=4, help="并发数，1–8")

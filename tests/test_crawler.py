@@ -26,14 +26,16 @@ class FakeClient:
 
 
 class WeeklyTests(unittest.TestCase):
-    def test_beijing_week_crosses_month_and_utc_day(self):
-        start, end = crawler.week_window(datetime.fromisoformat("2026-10-02T12:00:00+00:00"))
-        self.assertEqual(crawler.iso(start), "2026-09-28T00:00:00+08:00")
-        self.assertEqual(crawler.iso(end), "2026-10-02T20:00:00+08:00")
+    def test_rolling_window_crosses_month_at_the_same_time_of_day(self):
+        start, end = crawler.week_window(datetime.fromisoformat("2026-10-02T12:34:56.789+00:00"))
+        self.assertEqual(crawler.iso(start), "2026-09-25T20:34:56+08:00")
+        self.assertEqual(crawler.iso(end), "2026-10-02T20:34:56+08:00")
 
-    def test_monday_boundary_not_rolling_week(self):
+    def test_monday_midnight_still_has_a_full_seven_days(self):
         start, end = crawler.week_window(datetime.fromisoformat("2026-09-27T16:00:00+00:00"))
-        self.assertEqual(start, end)
+        self.assertEqual(crawler.iso(start), "2026-09-21T00:00:00+08:00")
+        self.assertEqual(crawler.iso(end), "2026-09-28T00:00:00+08:00")
+        self.assertEqual(end - start, 7 * 24 * 60 * 60)
 
     def test_counts_creation_not_modified_and_excludes_cutoff(self):
         rows = [like(1, 200), like(2, 199), like(3, 100), like(4, 99)]

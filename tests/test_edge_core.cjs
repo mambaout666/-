@@ -52,7 +52,7 @@ test('generated HTML uses selected-game defaults and still accepts custom titles
   }
 });
 
-test('new-week scans only recent pages, includes Monday, excludes updated old mods, makes no Likes requests', async () => {
+test('new-week scans only recent pages, includes the window start, excludes updated old mods, makes no Likes requests', async () => {
   const state=newState(), calls=[];
   const pages=[page([mod(1,200),mod(2,199,4)],5650,2),page([mod(2,199,4),mod(3,100,7)],5650,2),page([mod(4,99,900)],5650,2)];
   await core.indexNewWeek(async (endpoint,q)=>{calls.push(endpoint);return pages[q._nPage-1];},state);
@@ -130,12 +130,17 @@ test('new-week empty week completes and changing index remains partial', async (
   assert.equal(core.report(state).status,'partial');
 });
 
-test('Beijing week is Monday, not last seven days', () => {
-  const result = core.weekWindow(Date.parse('2026-10-02T12:00:00Z'));
-  assert.equal(core.iso(result.start), '2026-09-28T00:00:00+08:00');
-  assert.equal(core.iso(result.end), '2026-10-02T20:00:00+08:00');
+test('rolling seven days preserve the time of day across a month boundary and on Monday', () => {
+  const result = core.weekWindow(Date.parse('2026-10-02T12:34:56.789Z'));
+  assert.equal(core.iso(result.start), '2026-09-25T20:34:56+08:00');
+  assert.equal(core.iso(result.end), '2026-10-02T20:34:56+08:00');
+
+  const monday = core.weekWindow(Date.parse('2026-09-28T00:00:00+08:00'));
+  assert.equal(core.iso(monday.start), '2026-09-21T00:00:00+08:00');
+  assert.equal(core.iso(monday.end), '2026-09-28T00:00:00+08:00');
+  assert.equal(monday.end - monday.start, 7 * 24 * 60 * 60);
 });
-test('cross-page deduplication and inclusive Monday/exclusive cutoff', async () => {
+test('cross-page deduplication and inclusive start/exclusive cutoff', async () => {
   const pages = [page([like(1, 200), like(2, 199)], 6, 2), page([like(2, 199), like(3, 100)], 6, 2), page([like(4, 99)], 6, 2, true)];
   const result = await core.countLikes(async (_, query) => pages[query._nPage - 1], 1, 100, 200);
   assert.equal(result.weekly_likes, 2);
